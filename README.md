@@ -63,6 +63,27 @@ unsolicited mail"); quase todas eram relatórios DMARC do próprio Google enviad
 spam e relatórios automáticos baixa a reputação do servidor no Gmail e atrasa o correio que interessa.
 Os relatórios continuam na caixa daqui (webmail).
 
+**28/11/2026, `421 4.7.28` num alerta do Google reencaminhado.** A cópia de um alerta de segurança de conta Google
+(`From: no-reply@accounts.google.com`, DMARC `p=reject`, DKIM do Google com `darn=astralvita.com`) que entrou no alias
+`accounts@astralvita.com` foi recusada 9 vezes. A 1.ª tentativa foi 25 s depois de outra cópia do Google ter entrado (250).
+Uma tentativa forçada às 23:43 UTC voltou a dar 421, mas uma mensagem escrita pelo próprio `contact@astralvita.com`,
+14 s antes, foi entregue com 250. Ou seja, o Gmail trava **aquela mensagem reencaminhada**, não o IP nem o domínio.
+Ficaram excluídos:
+- volume: 7 reencaminhamentos em 2 dias, sem pico nem loop;
+- IPv6: o container não tem v6 e a rede `mail_mail` tem `EnableIPv6=false`; o envio sai pelo IPv4 72.62.235.122;
+- PTR: `mail.leoschlanger.com`, com A coerente; o HELO é o mesmo nome;
+- SPF `mx`, DKIM RSA (passa no Google);
+- DNSBL: Spamhaus (consulta direta ao NS dele), Barracuda, SpamCop, UCEPROTECT 1–3 e Mailspike, nenhum lista o IP; a DBL não lista os domínios.
+
+O Stalwart 1.2 não sela ARC (só verifica; nenhum objeto da config tem selagem) e não faz SRS. Por isso não há
+config que torne fiável reencaminhar ao Gmail correio de terceiros com DMARC `p=reject`. O original fica sempre na Inbox
+daqui. Não insistir com reenvios forçados (cada 421 pesa na reputação). A mensagem expira sozinha ao fim de 3 dias,
+com DSN para o remetente do envelope.
+Os `spf=fail` dos relatórios DMARC do `leoschlanger.com` são esperados e passam DMARC pelo DKIM:
+- envelope `astralvita.com` com From `leoschlanger.com` num redirect (`aspf=s` não alinha);
+- IPs do próprio Google (`2a00:1450:…`).
+O `fail` do seletor ed25519 no Google também é esperado: o Gmail não valida ed25519, e o RSA passa.
+
 Mais observações:
 - Num redirecionamento o Stalwart envia com o remetente do envelope = a própria conta (ex.: `leo@leoschlanger.com`),
   por isso o SPF passa no Gmail. Não há SRS: o Stalwart não o implementa (o autor considera-o obsoleto, issue
