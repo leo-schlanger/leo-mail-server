@@ -9,7 +9,7 @@ name: mail
 
 services:
   stalwart:
-    image: stalwartlabs/stalwart:v1.2.0   # migrated 2026-11-25; 0.16 volumes kept for rollback
+    image: stalwartlabs/stalwart:v1.2.1   # migrated 2026-11-25; 0.16 volumes kept for rollback
     container_name: stalwart
     restart: unless-stopped
     hostname: mail.leoschlanger.com
@@ -41,7 +41,7 @@ services:
       options: { max-size: "20m", max-file: "5" }
 
   bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.21.3
+    image: ghcr.io/bulwarkmail/webmail:1.22.1
     container_name: bulwark
     restart: unless-stopped
     depends_on: [stalwart]
@@ -81,7 +81,7 @@ services:
   # Webmail of olhaqueduas.com: same Stalwart, own hostname and branding
   # (webmail.olhaqueduas.com via traefik/olhaqueduas.yml), own settings volumes.
   bulwark-olhaqueduas:
-    image: ghcr.io/bulwarkmail/webmail:1.21.3
+    image: ghcr.io/bulwarkmail/webmail:1.22.1
     container_name: bulwark-olhaqueduas
     restart: unless-stopped
     depends_on: [stalwart]
