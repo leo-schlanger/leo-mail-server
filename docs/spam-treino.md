@@ -1,5 +1,13 @@
 # Treino do classificador de spam (Stalwart 1.2) — plano
 
+> **12/12/2026 (fim do dia): o Leo desistiu do treino. Alerta `correio:spam-model` desligado; o filtro fica só com as regras.**
+> Plano abaixo = histórico. As 4 amostras de spam (movidas para Junk) ficam como estão; nada mais é treinado.
+> Check desligado no n8n (repo n8n-workflows 828eb88; M1 reimportado; linha `mail:spam-model` apagada de `monitor_state`;
+> backup do M1 anterior em `/root/backups/n8n-m1-spam-model-20261212/M1.json`).
+> Reativar: `SPAM_MODEL_CHECK = true` em `src/m1_mail.js` (n8n-workflows), `python3 build.py`, copiar `workflows/M1.json`
+> para `/root/n8n-workflows/workflows/` e `bash /root/n8n-workflows/deploy.sh /root/n8n-workflows/workflows M1`; o treino
+> retoma-se com `scripts/spam-treino.py` e o ponto 1 de «O que falta ao Leo».
+
 Estado: **à espera do spam exportado do Gmail** (ver «O que falta ao Leo», ponto 1). O Leo já deu o sim
 ao treino. A 12/12 foram movidas 4 mensagens para Junk (triagem abaixo); nada foi treinado nem apagado.
 O script `scripts/spam-treino.py` está pronto, com dry-run por omissão.
