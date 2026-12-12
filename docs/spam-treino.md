@@ -1,7 +1,26 @@
 # Treino do classificador de spam (Stalwart 1.2) — plano
 
-Estado: **à espera do Leo** (escolher a fonte do spam e rever as Inbox, ver «O que falta ao Leo»).
-Nada foi treinado, movido nem apagado. O script `scripts/spam-treino.py` está pronto, com dry-run por omissão.
+Estado: **à espera do spam exportado do Gmail** (ver «O que falta ao Leo», ponto 1). O Leo já deu o sim
+ao treino. A 12/12 foram movidas 4 mensagens para Junk (triagem abaixo); nada foi treinado nem apagado.
+O script `scripts/spam-treino.py` está pronto, com dry-run por omissão.
+
+## Triagem das Inbox a 2026-12-12 (com o sim do Leo)
+
+- Revistas 174 mensagens na Inbox e 2 em Junk, nas 9 contas. Classificadas 4 como spam (prospeção comercial
+  não pedida): 2 na conta `d` e 2 na conta `g`. Na dúvida ficou como normal: newsletters de um serviço que o
+  Leo subscreveu e um pedido de airplay para a rádio.
+- **Mover para Junk cria amostra de spam** (provado 12/12): `Email/set` com `mailboxIds` = Junk, feito pelo
+  admin com `accountId` de outra conta, sem impersonar. `SpamTrainingSample` passou de 1/0 a 1/4 (ham/spam),
+  uma amostra por mensagem, criada no momento. O servidor não pôs a keyword `$junk`.
+- As 2 mensagens que já estavam em Junk na conta `c` ficaram lá. Uma é um teste de receção (falso positivo
+  das regras); tirá-la de Junk criaria uma amostra ham.
+- Desfazer está em `/root/backups/spam-triagem-20261212/`: `movidos.jsonl` tem conta, id, blobId,
+  Message-ID e caixas de origem e destino; `samples.log` tem as contagens e os ids das amostras novas.
+  Para desfazer, repor `mailboxIds` = Inbox e apagar as 4 amostras
+  (`/root/.stw-cli.sh delete SpamTrainingSample --ids …`). Atenção: tirar de Junk cria amostras ham.
+- Dry-run a 12/12 13:18 UTC (`--ham-account c --ham-account d --ham-before` agora): `samples now: ham=1 spam=4`,
+  ham a juntar 133 (c) + 20 (d), `after: ham=154 spam=4 … NOT ENOUGH`. **Faltam 96 spam.** O ham da conta `c`
+  é quase todo relatórios DMARC/TLS e alertas próprios: ham pouco variado. Não corri o `--apply`.
 
 ## Situação a 2026-12-12 (só leitura, contagens sem conteúdo)
 
@@ -31,7 +50,7 @@ Nada foi treinado, movido nem apagado. O script `scripts/spam-treino.py` está p
    Depois copiar para a VPS, para `/root/spam-treino/` (pasta sem espaços).
    O conector do Gmail não vê a pasta Spam, por isso tem de ser à mão.
    Sem isto o alerta semanal continua e o filtro fica só com as regras, como até hoje.
-2. **Ham, obrigatório (~10 min).** No webmail, passar os olhos pelas Inbox de leo@ (conta `c`)
+2. **Ham (feito pela triagem de 12/12; o Leo pode só confirmar).** No webmail, passar os olhos pelas Inbox de leo@ (conta `c`)
    e de contact@ (conta `d`), cerca de 155 mensagens no total. O que for spam vai para Junk: segundo a doc do Stalwart, isso também cria
    amostras de spam (aqui ainda não visto). Depois dizer «o resto é ham» com a hora em que acabou. Essa hora é o
    `--ham-before`; o que chegar depois dela fica de fora.
