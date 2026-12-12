@@ -1,8 +1,45 @@
 # Treino do classificador de spam (Stalwart 1.2) — plano
 
-Estado: **proposta, à espera do sim do Leo**. Nada foi treinado, movido nem apagado.
+Estado: **à espera do Leo** (escolher a fonte do spam e rever as Inbox, ver «O que falta ao Leo»).
+Nada foi treinado, movido nem apagado. O script `scripts/spam-treino.py` está pronto, com dry-run por omissão.
 
-## Situação a 2026-11-27 (só leitura)
+## Situação a 2026-12-12 (só leitura, contagens sem conteúdo)
+
+- Stalwart `v1.2.4`. `SpamClassifier` igual ao de 27/11 (100 + 100, treino a cada 12 h).
+- `SpamTrainingSample`: **1 ham, 0 spam**, as mesmas de 27/11. Em 15 dias, com a auto-aprendizagem
+  ligada, não nasceu nenhuma amostra. A opção A (orgânica) sozinha não chega lá.
+- Pastas das 9 contas: Inbox 173 (eram 121 a 27/11), Junk 2 (era 1). As duas mensagens em Junk estão
+  na conta `c` (leo@) e chegaram lá pelas regras do filtro (`message-ingest.spam` no log de 08/12 20:15).
+  Ninguém as moveu, por isso não criaram amostra. Isto bate com o doc.
+- O log da 1.2.4 já mostra `spam.train-started` (11/12 16:45), a seguir a `model-not-ready`. Fica
+  provado que os eventos de treino chegam ao log.
+- O CLI 1.0.14 tem a variante `Task/SpamFilterMaintenance`; `maintenanceType` aceita
+  `train | retrain | abort | reset | updateRules`.
+- Por JMAP (`urn:stalwart:jmap`): `x:SpamTrainingSample/query|get|set`. O upload para a conta do admin
+  funciona. Também funciona o `Blob/copy` de um blob de outra conta para a do admin (precisa de
+  `urn:ietf:params:jmap:blob` em `using`). Testei os dois a 12/12 sem criar amostras.
+  **Por ensaiar**: o `x:SpamTrainingSample/set` (create), porque cria dados de treino em produção.
+
+## O que falta ao Leo (12/12/2026)
+
+1. **Spam, obrigatório (~15 min).** Exportar ~120 spams recentes do Gmail. Escolhe uma via:
+   - Google Takeout, só o Mail, com a etiqueta «Spam» → um `.mbox`. O script usa só as mensagens
+     com `X-Gmail-Labels: Spam`.
+   - Thunderbird com o Gmail por IMAP: selecionar a pasta Spam e «Guardar como» → `.eml`.
+
+   O Gmail apaga o spam ao fim de 30 dias. Se houver menos de 100, repetir daí a umas semanas e juntar.
+   Depois copiar para a VPS, para `/root/spam-treino/` (pasta sem espaços).
+   O conector do Gmail não vê a pasta Spam, por isso tem de ser à mão.
+   Sem isto o alerta semanal continua e o filtro fica só com as regras, como até hoje.
+2. **Ham, obrigatório (~10 min).** No webmail, passar os olhos pelas Inbox de leo@ (conta `c`)
+   e de contact@ (conta `d`), cerca de 155 mensagens no total. O que for spam vai para Junk: segundo a doc do Stalwart, isso também cria
+   amostras de spam (aqui ainda não visto). Depois dizer «o resto é ham» com a hora em que acabou. Essa hora é o
+   `--ham-before`; o que chegar depois dela fica de fora.
+3. **Sim ao treino.** Dar o sim na sessão principal para correr o script com `--apply` e treinar.
+
+Com isto: ham ≈ 155, spam ≥ 100. O script recusa avançar se faltar algum dos dois.
+
+## Situação a 2026-11-27 (só leitura, histórico)
 
 - Stalwart `v1.2.0` em produção (imagem `stalwartlabs/stalwart:v1.2.0`, `stalwart --version` = 1.2.0).
 - `SpamClassifier`: modelo `FtrlFh`, `minHamSamples=100`, `minSpamSamples=100`, `trainInterval=12h`,
@@ -35,51 +72,38 @@ orgânico não chega às 100 amostras em tempo útil.
 
 Recomendação: **B**. Usa spam atual e é o que o filtro vai ver.
 
-## Procedimento (B ou C) — não ensaiado
+## Procedimento (B ou C) — com `scripts/spam-treino.py`
 
 Antes:
 - confirmar que o backup das 04:45 desse dia correu (`/opt/mail/logs/backup.log`, «backup done»);
-- guardar as amostras que já existem:
-  `configure.sh cli query SpamTrainingSample --fields id,isSpam --json > samples-antes.ndjson`;
-- confirmar que os eventos do treino chegam ao log: `configure.sh cli query Tracer --json` deve dar
-  `"level":"info"` sem lista `events` a filtrar. Na 1.2.0, `spam.model-loaded`, `spam.train-started`
-  e `spam.train-completed` são de nível info (`crates/trc/src/event/enums_impl.rs`, `fn level`).
+- pôr o script na VPS sem mexer no resto do checkout (o `docker-compose.yml` de `/opt/mail` tem
+  alterações locais): `git -C /opt/mail fetch && git -C /opt/mail checkout origin/main -- scripts/spam-treino.py`.
 
-`configure.sh cli` corre o CLI num contentor `stalwartlabs/cli:1.0.14`; o Docker faz pull dessa
-imagem se não estiver no host.
-
-1. Spam: enviar cada `.eml` como blob, por JMAP `POST /jmap/upload/<accountId>/` (admin, a partir
-   do próprio host), e criar a amostra global:
-   `configure.sh cli create SpamTrainingSample --field blobId=<blob> --field isSpam=true`.
-2. Ham: para cada mensagem aprovada, ler o `blobId` (`Email/get`) e criar
-   `SpamTrainingSample` com `blobId`, `isSpam=false` e `accountId` da conta. A mensagem não é
-   movida nem alterada.
-3. Contar e guardar: `configure.sh cli query SpamTrainingSample --fields id,isSpam --json > samples-depois.ndjson`
-   → ≥ 100 de cada.
-4. Treinar já, sem esperar as 12 h:
-   `configure.sh cli create Task/SpamFilterMaintenance --field maintenanceType=train`.
-5. Verificar: `docker logs stalwart | grep -E 'spam.train-(started|completed)|spam.model-loaded'`. Se
-   nada aparecer: rever o nível do `Tracer` (passo «Antes»). Depois o check diário do correio deixa de
-   avisar e envia um aviso de recuperação. Salvaguarda, caso os eventos não cheguem ao log: o
-   `model-not-found` sai a cada arranque, por isso um arranque nas 24 h sem esse evento também conta
-   como modelo presente.
+1. Dry-run, que só mostra contagens:
+   `python3 -I /opt/mail/scripts/spam-treino.py --spam /root/spam-treino/<ficheiro.mbox ou pasta> --ham-account c --ham-account d --ham-before <hora UTC do Leo>`
+   → tem de dizer `after: ham≥100 spam≥100 … ok`.
+2. Com o sim do Leo: o mesmo comando com `--apply`. O script:
+   - guarda `samples-antes.json` em `/root/backups/spam-treino-<ts>/`;
+   - envia o spam como blob para a conta do admin;
+   - copia por `Blob/copy` os blobs das mensagens ham (o correio não muda);
+   - cria as amostras (`x:SpamTrainingSample/set`);
+   - grava `ids-novos.txt` (a lista para desfazer) e `samples-depois.json`.
+   Se algum blob falhar, sai antes de criar amostras.
+3. Treinar já: `/root/.stw-cli.sh create Task/SpamFilterMaintenance --field maintenanceType=train`.
+4. Verificar: `docker logs stalwart | grep -E 'spam.train-(started|completed)|spam.model-loaded'`.
+   Depois o check diário do correio deixa de avisar e envia um aviso de recuperação. Salvaguarda: um
+   arranque nas 24 h sem `model-not-found` também conta como modelo presente.
 
 Desfazer:
 1. `Task/SpamFilterMaintenance` com `maintenanceType=reset` (apaga o modelo).
-2. Apagar só as amostras novas: os ids que estão em `samples-depois.ndjson` e não estão em
-   `samples-antes.ndjson` (`configure.sh cli delete SpamTrainingSample --ids <ids novos>`).
+2. Apagar só as amostras novas:
+   `/root/.stw-cli.sh delete SpamTrainingSample --ids $(paste -sd, /root/backups/spam-treino-<ts>/ids-novos.txt)`.
 
 O treino não toca no correio. Mas o correio que o modelo já tiver posto em Junk fica lá depois do
 reset: tem de ser revisto e movido à mão (e mover para fora de Junk cria amostras ham).
 
-Pontos por confirmar no ensaio:
-- se o admin pode criar amostras com blobs de outra conta;
-- a sintaxe exata da variante `Task/SpamFilterMaintenance` no CLI 1.0.14 (é a mesma forma de
-  `Account/User` usada no `configure.sh`);
-- os valores `train` e `reset` de `maintenanceType`: o `describe TaskSpamFilterMaintenanceType` lista-os,
-  mas o efeito de cada um não foi testado;
-- os eventos `spam.model-loaded` e `spam.train-completed` ainda não foram vistos no log desta
-  instalação (só no código e no binário).
+Por confirmar no 1.º `--apply`: o create de `SpamTrainingSample` com um blob copiado e com
+`accountId` de outra conta, e o efeito de `train`/`reset` (só confirmado pelo `describe`).
 
 ## Aviso enquanto não houver modelo
 
